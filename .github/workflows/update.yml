@@ -36,6 +36,8 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    outputs:
+      packages: ${{ steps.publish.outputs.packages }}
     name: Build and deploy APK repository
     runs-on: ubuntu-latest
     environment:
@@ -131,6 +133,7 @@ jobs:
 
           state=state
           dir=""
+          installs=()
           for pkg in "${packages[@]}"; do
             if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
               repo="$(jq -r '.repo' "package-distribution/catalog/${pkg}.json")"
@@ -180,6 +183,8 @@ jobs:
               cat "${out}/.complete"
               dir="${out}"
               state="${out}.state"
+              package="$(jq -er '.channels.apk.package' "package-distribution/catalog/${pkg}.json")"
+              installs+=("${package}@${version}")
             else
               echo "No change for ${pkg} ${version}; nothing to publish."
             fi
@@ -190,6 +195,8 @@ jobs:
           if [ -n "${dir}" ]; then
             echo "dir=${dir}" >> "$GITHUB_OUTPUT"
             echo "deploy=true" >> "$GITHUB_OUTPUT"
+            matrix="$(jq -cn '$ARGS.positional | map(split("@") | {package: .[0], version: .[1]})' --args "${installs[@]}")"
+            echo "packages=${matrix}" >> "$GITHUB_OUTPUT"
           else
             echo "No package changed; nothing to deploy."
             echo "dir=" >> "$GITHUB_OUTPUT"
@@ -249,3 +256,13 @@ jobs:
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -m "${message}"
           git push origin HEAD:main
+
+  verify-install:
+    name: Verify published APK packages
+    needs: build-and-deploy
+    if: needs.build-and-deploy.outputs.packages != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify-apk-install.yml
+    with:
+      packages: ${{ needs.build-and-deploy.outputs.packages }}
