@@ -1,0 +1,54 @@
+name: Verify APK installation
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Published sql-pipe version to install
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/update.yml
+      - .github/workflows/verify-apk-install.yml
+
+permissions: {}
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    container: alpine:3.24
+    timeout-minutes: 5
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Install sql-pipe from the public APK repository
+        shell: sh
+        run: |
+          set -eu
+          set -o pipefail
+
+          base=https://vmvarela.github.io/apk-packages
+          repos="$(mktemp)"
+          wget -qO /etc/apk/keys/vmvarela.rsa.pub "$base/vmvarela.rsa.pub"
+          printf '%s\n' "$base" > "$repos"
+
+          for attempt in 1 2 3; do
+            if apk --repositories-file "$repos" update; then
+              candidate="$(apk --repositories-file "$repos" search -x sql-pipe | sed -n 's/^sql-pipe-//p')"
+              version="${VERSION:-$candidate}"
+              if printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && [ "$candidate" = "$version" ]; then break; fi
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::The public APK index did not offer sql-pipe ${VERSION:-latest}"
+              exit 1
+            fi
+            sleep 10
+          done
+
+          apk --repositories-file "$repos" add "sql-pipe=$version"
+          apk list --manifest --installed | grep -Fx "sql-pipe $version"
+          actual="$(sql-pipe --version 2>&1)"
+          printf '%s\n' "$actual"
+          test "$actual" = "sql-pipe $version"
+          test "$(printf 'name\nAda\n' | sql-pipe 'SELECT name FROM t')" = Ada
