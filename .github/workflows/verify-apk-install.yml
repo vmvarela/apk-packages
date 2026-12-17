@@ -3,8 +3,8 @@ name: Verify APK installation
 on:
   workflow_call:
     inputs:
-      version:
-        description: Published sql-pipe version to install
+      packages:
+        description: JSON array of published package and version pairs
         required: true
         type: string
   pull_request:
@@ -15,18 +15,50 @@ on:
 permissions: {}
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.matrix.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v7
+        if: inputs.packages == ''
+        with:
+          persist-credentials: false
+      - name: Select versions to install
+        id: matrix
+        env:
+          PUBLISHED: ${{ inputs.packages }}
+        run: |
+          packages="$PUBLISHED"
+          if [ -z "$packages" ]; then
+            packages="$(jq -cs 'map({package, version: .architectures.x86_64[0].version})' state/*/state.json)"
+          fi
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
   install:
+    name: Install ${{ matrix.package }} ${{ matrix.version }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.packages) }}
     runs-on: ubuntu-latest
     container: alpine:3.24
     timeout-minutes: 5
     env:
-      VERSION: ${{ inputs.version }}
+      PACKAGE: ${{ matrix.package }}
+      VERSION: ${{ matrix.version }}
     steps:
-      - name: Install sql-pipe from the public APK repository
+      - name: Verify installation from the public APK repository
         shell: sh
         run: |
           set -eu
           set -o pipefail
+
+          printf '%s\n' "$PACKAGE" | grep -Eq '^[a-z0-9][a-z0-9.+-]*$'
+          printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
 
           base=https://vmvarela.github.io/apk-packages
           repos="$(mktemp)"
@@ -35,20 +67,21 @@ jobs:
 
           for attempt in 1 2 3; do
             if apk --repositories-file "$repos" update; then
-              candidate="$(apk --repositories-file "$repos" search -x sql-pipe | sed -n 's/^sql-pipe-//p')"
-              version="${VERSION:-$candidate}"
-              if printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && [ "$candidate" = "$version" ]; then break; fi
+              candidate="$(apk --repositories-file "$repos" search -x "$PACKAGE")"
+              if [ "$candidate" = "$PACKAGE-$VERSION" ]; then break; fi
             fi
             if [ "$attempt" -eq 3 ]; then
-              echo "::error::The public APK index did not offer sql-pipe ${VERSION:-latest}"
+              echo "::error::The public APK index did not offer $PACKAGE $VERSION"
               exit 1
             fi
             sleep 10
           done
 
-          apk --repositories-file "$repos" add "sql-pipe=$version"
-          apk list --manifest --installed | grep -Fx "sql-pipe $version"
-          actual="$(sql-pipe --version 2>&1)"
-          printf '%s\n' "$actual"
-          test "$actual" = "sql-pipe $version"
-          test "$(printf 'name\nAda\n' | sql-pipe 'SELECT name FROM t')" = Ada
+          apk --repositories-file "$repos" add "$PACKAGE=$VERSION"
+          apk list --manifest --installed | grep -Fx "$PACKAGE $VERSION"
+          if [ "$PACKAGE" = sql-pipe ]; then
+            actual="$(sql-pipe --version 2>&1)"
+            printf '%s\n' "$actual"
+            test "$actual" = "sql-pipe $VERSION"
+            test "$(printf 'name\nAda\n' | sql-pipe 'SELECT name FROM t')" = Ada
+          fi
