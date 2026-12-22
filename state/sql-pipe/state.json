@@ -4,26 +4,26 @@
   "architectures": {
     "x86_64": [
       {
+        "version": "0.29.0",
+        "sha256": "32e63e28c9a2f33544575186eb2c0d591aaceaab41cce40206e2d541dfcfead0",
+        "file": "sql-pipe_0.29.0_x86_64.apk"
+      },
+      {
         "version": "0.28.2",
         "sha256": "42ccc525049d9dd411f19d1a6b1b81cc165262db3245ac03d0a80d83efd93f37",
         "file": "sql-pipe_0.28.2_x86_64.apk"
-      },
-      {
-        "version": "0.28.1",
-        "sha256": "35d2179604c80a80c34c2d61e5258bf583e56ec49071ac14ca2089f8897db6d8",
-        "file": "sql-pipe_0.28.1_x86_64.apk"
       }
     ],
     "aarch64": [
       {
+        "version": "0.29.0",
+        "sha256": "41ef6cf25accd59651510d4f21554db0ad6c62be0bee74f9d03a432293d086eb",
+        "file": "sql-pipe_0.29.0_aarch64.apk"
+      },
+      {
         "version": "0.28.2",
         "sha256": "2cd6aa96bad0dd518a9103a5f8010dd9937bebf20d5087ac7dfb8a07f9d3d586",
         "file": "sql-pipe_0.28.2_aarch64.apk"
-      },
-      {
-        "version": "0.28.1",
-        "sha256": "3e6012d4ed7aba6045a097c836df98cd3abef67e0e57b096236b1185f819739f",
-        "file": "sql-pipe_0.28.1_aarch64.apk"
       }
     ]
   }
